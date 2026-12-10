@@ -1,0 +1,463 @@
+[
+  {
+    "nome": "Психбольница",
+    "nome_en": "Psychiatric Hospital",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Заброшенный рудник",
+    "nome_en": "Abandoned Mine",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Деревня на холме",
+    "nome_en": "Hilltop Village",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Задорожье",
+    "nome_en": "Zadorozhye",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Заброшенная автостоянка",
+    "nome_en": "Abandoned Parking Lot",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Лесопилка",
+    "nome_en": "Sawmill",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Очистная станция",
+    "nome_en": "Water Treatment Plant",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Радиостанция",
+    "nome_en": "Radio Station",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Лодочное производство",
+    "nome_en": "Boat Factory",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Дорога к д.Выселки",
+    "nome_en": "Road to Vyselki",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "д. Конуковка",
+    "nome_en": "Konukovka Village",
+    "localita": "Окрестности Любеча",
+    "localita_en": "Lubech Outskirts",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Автостанция Новиково",
+    "nome_en": "Novikovo Bus Station",
+    "localita": "Везувий",
+    "localita_en": "Vesuvius",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Рыбхоз",
+    "nome_en": "Fish Farm",
+    "localita": "Везувий",
+    "localita_en": "Vesuvius",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Железнодорожная станция Хворостовка",
+    "nome_en": "Khvorostovka Railway Station",
+    "localita": "Везувий",
+    "localita_en": "Vesuvius",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "База отдыха",
+    "nome_en": "Recreation Area",
+    "localita": "Везувий",
+    "localita_en": "Vesuvius",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Пост ГАИ",
+    "nome_en": "Traffic Police Post",
+    "localita": "Везувий",
+    "localita_en": "Vesuvius",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "СНТ Озеро",
+    "nome_en": "SNT Ozero",
+    "localita": "Везувий",
+    "localita_en": "Vesuvius",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Заброшенное бомбоубежище",
+    "nome_en": "Abandoned Air-Raid Shelter",
+    "localita": "Везувий",
+    "localita_en": "Vesuvius",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "66 км",
+    "nome_en": "66 km",
+    "localita": "Везувий",
+    "localita_en": "Vesuvius",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Подстанция",
+    "nome_en": "Substation",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "ДПУ-7",
+    "nome_en": "DPU-7",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "СЕЛЬХОЗСНАБ",
+    "nome_en": "Selskhozsnab",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Пожарная станция",
+    "nome_en": "Fire Station",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Песчаный карьер",
+    "nome_en": "Sand Quarry",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "base",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Охотничья заимка",
+    "nome_en": "Hunting Lodge",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Дачный кооператив",
+    "nome_en": "Dacha Cooperative",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Окраина с. Красно",
+    "nome_en": "Krasno Outskirts",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Рыбацкая хижина",
+    "nome_en": "Fisherman's Hut",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Блокпост Красно",
+    "nome_en": "Krasno Blockpost",
+    "localita": "Черный лес",
+    "localita_en": "Black Forest",
+    "tipo": "fortino",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Тунгуска",
+    "nome_en": "Tunguska Base",
+    "localita": "Тунгуска",
+    "localita_en": "Tunguska",
+    "tipo": "base",
+    "coordinate": "F4-1 (north)",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Закат",
+    "nome_en": "Zakat Base",
+    "localita": "Тунгуска",
+    "localita_en": "Tunguska",
+    "tipo": "base",
+    "coordinate": "G7-4 (west)",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Гора сияния - юг",
+    "nome_en": "Radiance Mountain - South",
+    "localita": "Новая Земля о. Южный",
+    "localita_en": "New Land South Island",
+    "tipo": "fortino",
+    "coordinate": "C4-3 (south)",
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Гора сияния - восток",
+    "nome_en": "Radiance Mountain - East",
+    "localita": "Новая Земля о. Южный",
+    "localita_en": "New Land South Island",
+    "tipo": "fortino",
+    "coordinate": null,
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Гора сияния - запад",
+    "nome_en": "Radiance Mountain - West",
+    "localita": "Новая Земля о. Южный",
+    "localita_en": "New Land South Island",
+    "tipo": "fortino",
+    "coordinate": null,
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  },
+  {
+    "nome": "Станция",
+    "nome_en": "Station",
+    "localita": "Новая Земля о. Южный",
+    "localita_en": "New Land South Island",
+    "tipo": "fortino",
+    "coordinate": null,
+    "orari_zurigo": [
+      "00:00",
+      "06:00",
+      "12:00",
+      "18:00"
+    ]
+  }
+]
