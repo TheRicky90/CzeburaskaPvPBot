@@ -11,12 +11,12 @@ Thanks for helping improve the alliance bot!
 
 ## Ideas / TODO
 
-- [ ] Add more zones (City N, Prison, North Island, Airport...)
+- [ ] Add more zones (City N,)
 - [ ] Ping role when an event is created or X minutes before it starts
 - [ ] Recurring events (weekly capture rotations)
 - [ ] `/who` command to see who is attending which events
 - [ ] Web dashboard for schedules
-- [ ] Multi-language support (IT/EN/RU)
+- [ ] Multi-language support (EN/RU)
 
 ## Code style
 
