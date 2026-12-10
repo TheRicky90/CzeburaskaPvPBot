@@ -10,31 +10,49 @@ It helps the alliance organize base captures and battles:
 
 ## 📁 Files
 
-| File | Description |
-|---|---|
-| `bot.py` | The bot (discord.py 2.x, slash commands) |
-| `bases.json` | Base/fort database with schedules (editable) |
-| `events.json` | Saved events (created automatically at runtime) |
-| `requirements.txt` | Dependencies |
+| File               | Description                                                     |
+| ------------------ | --------------------------------------------------------------- |
+| `bot.py`           | The bot (discord.py 2.x, slash commands)                        |
+| `bases.json`       | Base/fort database with schedules (editable)                    |
+| `events.json`      | Saved events (created automatically at runtime, do not commit)  |
+| `requirements.txt` | Dependencies (`discord.py`, `tzdata`)                           |
 
 ## ⚙️ Setup
 
 1. Install Python 3.9+, then: `pip install -r requirements.txt`
-2. Create an application at https://discord.com/developers/applications → **Bot** tab → copy the **Token**
+   (`tzdata` is required on hosts that have no system timezone database, otherwise `Europe/Zurich` cannot be loaded.)
+2. Create an application at [https://discord.com/developers/applications](https://discord.com/developers/applications) → **Bot** tab → copy the **Token**
 3. Invite the bot with (replace `CLIENT_ID`):
    `https://discord.com/api/oauth2/authorize?client_id=CLIENT_ID&permissions=2748779648&scope=bot%20applications.commands`
-4. Run it: set the `DISCORD_TOKEN` environment variable (or edit `TOKEN` in `bot.py`), then `python bot.py`
+4. Set the `DISCORD_TOKEN` environment variable, then run: `python bot.py`
+
+> 🔒 **Never commit your token.** Keep `TOKEN` in `bot.py` as the placeholder and always use the `DISCORD_TOKEN` environment variable (on a hosting panel such as FadeHost, set it in the service's environment variables).
+
+Slash commands are synced at startup and can take a few minutes to show up in Discord. If they don't appear, restart the Discord client (Ctrl+R).
 
 ## 💬 Commands
 
-| Command | Who | Description |
-|---|---|---|
-| `/bases [location]` | everyone | List all bases by zone with capture times (Zurich) |
-| `/base <name>` | everyone | Details of a base + its capture schedule |
-| `/event <base> <date> <description>` | everyone | Create a battle event, e.g. `/event base: DPU-7 date: 25/12/2026 20:30` — time is in **Zurich**; posts an embed with RSVP buttons |
-| `/events` | everyone | Upcoming events |
-| `/cancel <id>` | admin | Cancel an event (requires *Manage Server*) |
-| `/settimes <base> <times>` | admin | Update a base's capture times, e.g. `/settimes base: DPU-7 times: 08:00, 14:00, 20:00` |
+| Command                              | Who      | Description                                                                                                                            |
+| ------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `/bases [location]`                  | everyone | List all bases by zone with capture times (Zurich). Use `location` to filter one zone                                                  |
+| `/base <name>`                       | everyone | Details of a base + its capture schedule (name autocompletes, English or Russian)                                                      |
+| `/event <base> <date> [description]` | everyone | Create a battle event, e.g. `/event base: DPU-7 date: 25/12/2026 20:30` — time is in **Zurich**; posts an embed with RSVP buttons     |
+| `/events`                            | everyone | Upcoming events (up to 15) with their ID                                                                                               |
+| `/cancel <id>`                       | admin    | Cancel an event by ID (requires *Manage Server*)                                                                                       |
+| `/settimes <base> <times>`           | admin    | Update a base's capture times, e.g. `/settimes base: DPU-7 times: 08:00, 14:00, 20:00` (requires *Manage Server*, base autocompletes) |
+
+### Notes on `/event`
+
+- **Date format:** `dd/mm/yyyy hh:mm` or `dd.mm.yyyy hh:mm` (e.g. `25/12/2026 20:30` or `25.12.2026 20:30`), always interpreted as **Zurich time**.
+- Pick the base from the **autocomplete** list; typing a name that does not exist returns "Invalid base".
+- Events in the past, or at a local time that does not exist (the hour skipped by the daylight-saving change), are rejected.
+- Each event gets a sequential **ID** (1, 2, 3...), shown in the embed footer and in `/events`. Use it with `/cancel`.
+- Every member can change their answer at any time: clicking another button moves them to the new list.
+- RSVP buttons keep working after a bot restart, because each event's buttons have their own unique ID. Events created with an older version of the bot (before this fix) should be cancelled and recreated.
+
+### Notes on `/settimes`
+
+Times are comma-separated, 24-hour format, Zurich time. Invalid values (e.g. `25:00`) are ignored; the rest are sorted and saved to `bases.json`.
 
 ## ⚠️ Note on capture times
 
@@ -56,12 +74,24 @@ To add more bases (e.g. City N, Prison, North Island), add an entry to `bases.js
 {"nome": "Название", "nome_en": "Base Name", "localita": "Локация", "localita_en": "Location", "tipo": "base", "coordinate": "F4-1 (north)", "orari_zurigo": ["08:00", "20:00"]}
 ```
 
-`coordinate` is optional — omit it (or set `null`) if unknown.
+`tipo` is `"base"` or `"fort"`. `coordinate` is optional — omit it (or set `null`) if unknown.
+
+## 💾 Data persistence
+
+The bot stores data in two local files: `bases.json` (including schedules changed with `/settimes`) and `events.json` (events and RSVPs). Make sure your hosting keeps these files between restarts; if the filesystem is reset on every deploy, schedules and events will be lost.
+
+`events.json` contains Discord user IDs, so it should be listed in `.gitignore` and never pushed to the public repository:
+
+```
+events.json
+.env
+__pycache__/
+```
 
 ## 🤝 Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Ideas welcome: real capture schedules, more zones, ping roles, recurring events, web dashboard...
+See [CONTRIBUTING.md](CONTRIBUTING.md). Ideas welcome: real capture schedules, more zones, ping roles, reminders before a battle, recurring events, web dashboard...
 
 ## 📜 License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE.json](LICENSE.json).
