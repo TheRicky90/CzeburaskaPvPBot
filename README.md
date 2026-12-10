@@ -36,14 +36,19 @@ Slash commands are synced at startup and can take a few minutes to show up in Di
 | ------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `/bases [location]`                  | everyone | List all bases by zone with capture times (Zurich). Use `location` to filter one zone                                                  |
 | `/base <name>`                       | everyone | Details of a base + its capture schedule (name autocompletes, English or Russian)                                                      |
-| `/event <base> <date> [description]` | everyone | Create a battle event, e.g. `/event base: DPU-7 date: 25/12/2026 20:30` — time is in **Zurich**; posts an embed with RSVP buttons     |
-| `/events`                            | everyone | Upcoming events (up to 15) with their ID                                                                                               |
+| `/event <base> [date] [time] [description]` | everyone | Create a battle event. The time is **taken automatically from the base's capture schedule** in `bases.json` (see below). Posts an embed with RSVP buttons |
+| `/events` | everyone | Upcoming events (up to 15) with their ID |
 | `/cancel <id>`                       | admin    | Cancel an event by ID (requires *Manage Server*)                                                                                       |
 | `/settimes <base> <times>`           | admin    | Update a base's capture times, e.g. `/settimes base: DPU-7 times: 08:00, 14:00, 20:00` (requires *Manage Server*, base autocompletes) |
 
 ### Notes on `/event`
 
-- **Date format:** `dd/mm/yyyy hh:mm` or `dd.mm.yyyy hh:mm` (e.g. `25/12/2026 20:30` or `25.12.2026 20:30`), always interpreted as **Zurich time**.
+- **Time comes from `bases.json`**, you don't type it:
+  - `/event base: DPU-7` → next upcoming capture of that base
+  - `/event base: DPU-7 date: 25/12/2026` → that day, at the base's capture time
+  - `/event base: Fish Farm date: 25/12/2026 time: 16:00` → pick one time when a base has several (the `time` field autocompletes from the schedule)
+  - `/event base: DPU-7 date: 25/12/2026 20:30` → full date and time typed by hand overrides the schedule
+  - All times are **Zurich time**. Format: `dd/mm/yyyy` or `dd.mm.yyyy`.
 - Pick the base from the **autocomplete** list; typing a name that does not exist returns "Invalid base".
 - Events in the past, or at a local time that does not exist (the hour skipped by the daylight-saving change), are rejected.
 - Each event gets a sequential **ID** (1, 2, 3...), shown in the embed footer and in `/events`. Use it with `/cancel`.

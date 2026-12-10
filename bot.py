@@ -10,7 +10,7 @@ Run: set DISCORD_TOKEN environment variable, then: python bot.py
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import discord
@@ -27,6 +27,8 @@ EVENTS_FILE = "events.json"
 ALLIANCE = "CZEBURASKA"
 
 DATE_RE = re.compile(r"^\s*(\d{1,2})[/.](\d{1,2})[/.](\d{4})\s+(\d{1,2}):(\d{2})\s*$")
+DATE_ONLY_RE = re.compile(r"^\s*(\d{1,2})[/.](\d{1,2})[/.](\d{4})\s*$")
+TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*$")
 
 
 # ------------------------------------------------------------------
@@ -78,6 +80,44 @@ def fmt_times(b):
     if not times:
         return "*No schedule set yet - an admin can add one with `/settimes`*"
     return " | ".join(f"`{t}`" for t in times)
+
+
+def valid_times(b):
+    """Sorted, normalized 'HH:MM' capture times of a base, read from bases.json."""
+    out = set()
+    for t in (b.get("orari_zurigo") or []):
+        m = TIME_RE.match(str(t))
+        if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+            out.add(f"{int(m.group(1)):02d}:{m.group(2)}")
+    return sorted(out)
+
+
+def make_zurich_dt(y, mo, d, hh, mm):
+    """Return (datetime, None) or (None, error message). Time is Zurich wall-clock."""
+    try:
+        dt = datetime(y, mo, d, hh, mm, tzinfo=ZURICH)
+    except ValueError:
+        return None, "\u274C That date/time does not exist. Please check your input."
+    roundtrip = dt.astimezone(timezone.utc).astimezone(ZURICH)
+    if roundtrip.replace(tzinfo=None) != dt.replace(tzinfo=None):
+        return None, "\u274C That local time does not exist in Zurich (daylight-saving change). Pick another time."
+    return dt, None
+
+
+def next_capture(b, only_time=None):
+    """Next future capture time of the base (Zurich), from its schedule in bases.json."""
+    times = [only_time] if only_time else valid_times(b)
+    if not times:
+        return None
+    now = datetime.now(ZURICH)
+    for offset in range(0, 15):
+        day = (now + timedelta(days=offset)).date()
+        for t in times:
+            hh, mm = map(int, t.split(":"))
+            dt, _err = make_zurich_dt(day.year, day.month, day.day, hh, mm)
+            if dt and dt > now:
+                return dt
+    return None
 
 
 def event_embed(ev, b):
@@ -196,6 +236,15 @@ async def base_autocomplete(interaction: discord.Interaction, current: str):
     return out[:25]
 
 
+async def time_autocomplete(interaction: discord.Interaction, current: str):
+    """Suggest the capture times of the base already chosen in the same command."""
+    base_name = getattr(interaction.namespace, "base", None)
+    b = find_base(base_name) if base_name else None
+    if not b:
+        return []
+    return [app_commands.Choice(name=t, value=t) for t in valid_times(b) if current in t][:25]
+
+
 # ------------------------------------------------------------------
 # SLASH COMMANDS
 # ------------------------------------------------------------------
@@ -243,30 +292,63 @@ async def base_cmd(interaction: discord.Interaction, name: str):
     await interaction.response.send_message(embed=embed)
 
 
-@bot.tree.command(name="event", description="Create a battle event for a base; members can RSVP with buttons.")
+@bot.tree.command(name="event", description="Create a battle event. The time comes from the base's capture schedule.")
 @app_commands.describe(
-    base="Base for the event (autocomplete)",
-    date="Date and time in ZURICH timezone, e.g: 25/12/2026 20:30",
+    base="Base for the event (autocomplete: type the base or zone name)",
+    date="Optional: dd/mm/yyyy (time from the base schedule) or dd/mm/yyyy hh:mm. Empty = next capture",
+    time="Optional: one of the base's capture times (useful when the base has several)",
     description="Battle details (optional)",
 )
-@app_commands.autocomplete(base=base_autocomplete)
-async def event_cmd(interaction: discord.Interaction, base: str, date: str, description: str = None):
+@app_commands.autocomplete(base=base_autocomplete, time=time_autocomplete)
+async def event_cmd(interaction: discord.Interaction, base: str, date: str = None, time: str = None, description: str = None):
     b = find_base(base)
     if not b:
         return await interaction.response.send_message("\u274C Invalid base. Use `/event` and pick one from the autocomplete.", ephemeral=True)
-    m = DATE_RE.match(date)
-    if not m:
-        return await interaction.response.send_message("\u274C Invalid date format. Use: `dd/mm/yyyy hh:mm` (e.g: `25/12/2026 20:30`) \u2014 time is in **Zurich** timezone.", ephemeral=True)
-    d, mo, y, hh, mm = map(int, m.groups())
-    try:
-        dt_zur = datetime(y, mo, d, hh, mm, tzinfo=ZURICH)
-    except ValueError:
-        return await interaction.response.send_message("\u274C That date/time does not exist. Please check your input.", ephemeral=True)
-    # reject wall-clock times skipped by the daylight-saving change
-    roundtrip = dt_zur.astimezone(timezone.utc).astimezone(ZURICH)
-    if roundtrip.replace(tzinfo=None) != dt_zur.replace(tzinfo=None):
-        return await interaction.response.send_message("\u274C That local time does not exist in Zurich (daylight-saving change). Pick another time.", ephemeral=True)
-    if dt_zur < datetime.now(ZURICH):
+
+    now = datetime.now(ZURICH)
+    times = valid_times(b)
+
+    if time:
+        mt = TIME_RE.match(time)
+        if not mt or int(mt.group(1)) >= 24 or int(mt.group(2)) >= 60:
+            return await interaction.response.send_message("\u274C Invalid time. Use `hh:mm`, e.g. `18:00`.", ephemeral=True)
+        time = f"{int(mt.group(1)):02d}:{mt.group(2)}"
+
+    dt_zur = None
+    if date:
+        m_full = DATE_RE.match(date)
+        m_day = DATE_ONLY_RE.match(date)
+        if m_full:
+            # full date + time typed by hand: overrides the schedule
+            d, mo, y, hh, mm = map(int, m_full.groups())
+            dt_zur, err = make_zurich_dt(y, mo, d, hh, mm)
+            if err:
+                return await interaction.response.send_message(err, ephemeral=True)
+        elif m_day:
+            # date only: time comes from the base schedule (or from the `time` option)
+            d, mo, y = map(int, m_day.groups())
+            day_times = [time] if time else times
+            if not day_times:
+                return await interaction.response.send_message("\u274C This base has no capture time yet. Add one with `/settimes` or type the full date and time.", ephemeral=True)
+            cands, err = [], None
+            for t in day_times:
+                hh, mm = map(int, t.split(":"))
+                dtc, err = make_zurich_dt(y, mo, d, hh, mm)
+                if dtc:
+                    cands.append(dtc)
+            if not cands:
+                return await interaction.response.send_message(err, ephemeral=True)
+            future = [c for c in sorted(cands) if c > now]
+            dt_zur = future[0] if future else sorted(cands)[0]
+        else:
+            return await interaction.response.send_message("\u274C Invalid date. Use `dd/mm/yyyy` (time taken from the base schedule) or `dd/mm/yyyy hh:mm`. Time is in **Zurich** timezone.", ephemeral=True)
+    else:
+        # no date at all: next capture of this base
+        dt_zur = next_capture(b, time)
+        if not dt_zur:
+            return await interaction.response.send_message("\u274C This base has no capture time yet. Add one with `/settimes` or type the full date and time.", ephemeral=True)
+
+    if dt_zur < now:
         return await interaction.response.send_message("\u274C The event is in the past!", ephemeral=True)
     ev = {
         "id": next_event_id(),
