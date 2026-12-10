@@ -11,9 +11,7 @@ Thanks for helping improve the alliance bot!
 
 ## Ideas / TODO
 
-- [ ] **Real capture schedules** — the official table on so-wiki.ru ("Расписание захватов") is rendered dynamically; anyone who can extract the real times for each base is very welcome to submit them (via `/settimes` data or a PR updating `bases.json`)
 - [ ] Add more zones (City N, Prison, North Island, Airport...)
-- [ ] Add map `coordinate` for bases/forts that don't have one yet (e.g. Radiance Mountain East/West, Station)
 - [ ] Ping role when an event is created or X minutes before it starts
 - [ ] Recurring events (weekly capture rotations)
 - [ ] `/who` command to see who is attending which events
