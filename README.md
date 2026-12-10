@@ -34,12 +34,25 @@ Slash commands are synced at startup and can take a few minutes to show up in Di
 
 | Command                              | Who      | Description                                                                                                                            |
 | ------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `/panel` | admin | Post a public panel with a **map menu** in the current channel (requires *Manage Server*) |
+| `/battle` | everyone | Create a battle event with menus: choose the map, then the base (private wizard) |
 | `/bases [location]`                  | everyone | List all bases by zone with capture times (Zurich). Use `location` to filter one zone                                                  |
 | `/base <name>`                       | everyone | Details of a base + its capture schedule (name autocompletes, English or Russian)                                                      |
-| `/event <base> [date] [time] [description]` | everyone | Create a battle event. The time is **taken automatically from the base's capture schedule** in `bases.json` (see below). Posts an embed with RSVP buttons |
+| `/event <base> [date] [time] [description]` | everyone | Quick event creation (typed). The time is **taken automatically from the base's capture schedule** in `bases.json` (see below). Posts an embed with RSVP buttons |
 | `/events` | everyone | Upcoming events (up to 15) with their ID |
 | `/cancel <id>`                       | admin    | Cancel an event by ID (requires *Manage Server*)                                                                                       |
 | `/settimes <base> <times>`           | admin    | Update a base's capture times, e.g. `/settimes base: DPU-7 times: 08:00, 14:00, 20:00` (requires *Manage Server*, base autocompletes) |
+
+### 🖱️ Graphical interface (menus)
+
+1. An admin posts the panel once with `/panel` (for example in a dedicated `#battles` channel). The panel stays there and keeps working after bot restarts.
+2. Anyone picks a **map** from the dropdown. A private message opens with a second dropdown listing the **bases and forts** of that map, each with its map square and capture times.
+3. After choosing the base, the wizard shows the **map square** (e.g. `M8-1`) and the capture times. Then:
+   - **✅ Create event** posts the event at the base's next capture time, or
+   - **🗓️ Custom date / notes** opens a form with date, time and description.
+4. The public event post shows the map square in large text, the Zurich time, **your local time** (Discord converts it automatically for every member) and the RSVP buttons.
+
+`/battle` opens the same wizard without posting a panel.
 
 ### Notes on `/event`
 

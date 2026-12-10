@@ -1,6 +1,7 @@
 """
 CZEBURASKA Alliance Bot - Stay Out
-Base management, capture schedules (Zurich timezone) and battle events with RSVP.
+Base management, capture schedules (Zurich timezone) and battle events with RSVP,
+with a graphical interface (dropdown menus: map -> base -> event).
 
 Requirements: Python 3.9+, discord.py >= 2.0, tzdata (needed on hosts without system timezones)
 Install: pip install -r requirements.txt
@@ -57,6 +58,23 @@ events = load_json(EVENTS_FILE, [])
 
 def next_event_id():
     return max((e["id"] for e in events), default=0) + 1
+
+
+def zone_of(b):
+    return b.get("localita_en", b["localita"])
+
+
+def zone_list():
+    seen = []
+    for b in bases:
+        z = zone_of(b)
+        if z not in seen:
+            seen.append(z)
+    return seen
+
+
+def bases_in_zone(zone):
+    return [b for b in bases if zone_of(b) == zone]
 
 
 def base_display(b):
@@ -120,17 +138,87 @@ def next_capture(b, only_time=None):
     return None
 
 
+def resolve_datetime(b, date, time):
+    """Work out the event datetime (Zurich) for base b. Returns (datetime, None) or (None, error)."""
+    now = datetime.now(ZURICH)
+    times = valid_times(b)
+    date = (date or "").strip()
+    time = (time or "").strip()
+
+    if time:
+        mt = TIME_RE.match(time)
+        if not mt or int(mt.group(1)) >= 24 or int(mt.group(2)) >= 60:
+            return None, "\u274C Invalid time. Use `hh:mm`, e.g. `18:00`."
+        time = f"{int(mt.group(1)):02d}:{mt.group(2)}"
+
+    if date:
+        m_full = DATE_RE.match(date)
+        m_day = DATE_ONLY_RE.match(date)
+        if m_full:
+            # full date + time typed by hand: overrides the schedule
+            d, mo, y, hh, mm = map(int, m_full.groups())
+            dt_zur, err = make_zurich_dt(y, mo, d, hh, mm)
+            if err:
+                return None, err
+        elif m_day:
+            # date only: time comes from the base schedule (or from the `time` option)
+            d, mo, y = map(int, m_day.groups())
+            day_times = [time] if time else times
+            if not day_times:
+                return None, "\u274C This base has no capture time yet. Add one with `/settimes` or type the full date and time."
+            cands, err = [], None
+            for t in day_times:
+                hh, mm = map(int, t.split(":"))
+                dtc, err = make_zurich_dt(y, mo, d, hh, mm)
+                if dtc:
+                    cands.append(dtc)
+            if not cands:
+                return None, err
+            future = [c for c in sorted(cands) if c > now]
+            dt_zur = future[0] if future else sorted(cands)[0]
+        else:
+            return None, "\u274C Invalid date. Use `dd/mm/yyyy` (time taken from the base schedule) or `dd/mm/yyyy hh:mm`. Time is in **Zurich** timezone."
+    else:
+        # no date at all: next capture of this base
+        dt_zur = next_capture(b, time or None)
+        if not dt_zur:
+            return None, "\u274C This base has no capture time yet. Add one with `/settimes` or type the full date and time."
+
+    if dt_zur < now:
+        return None, "\u274C The event is in the past!"
+    return dt_zur, None
+
+
+def new_event(b, dt_zur, desc, user):
+    ev = {
+        "id": next_event_id(),
+        "base": b["nome"],
+        "utc_iso": dt_zur.astimezone(timezone.utc).isoformat(),
+        "desc": desc or "",
+        "author_id": user.id,
+        "author_name": user.display_name,
+        "attending": [], "maybe": [], "absent": [],
+    }
+    events.append(ev)
+    save_json(EVENTS_FILE, events)
+    return ev
+
+
 def event_embed(ev, b):
     dt_utc = datetime.fromisoformat(ev["utc_iso"])
     dt_zur = dt_utc.astimezone(ZURICH)
+    ts = int(dt_utc.timestamp())
     kind = "\U0001F3F0 Base" if b["tipo"] == "base" else "\U0001F3D5\uFE0F Fort"
+    coord_line = f"### \U0001F4CD Map square: `{b['coordinate']}`\n" if b.get("coordinate") else ""
     e = discord.Embed(
         title=f"\u2694\uFE0F Battle Event \u2014 {base_display(b)}",
         description=(
             f"**Alliance:** {ALLIANCE}\n"
             f"**Zone:** {b.get('localita_en', b['localita'])} ({b['localita']})\n"
             f"**Type:** {kind}\n"
-            f"**When (Zurich):** {dt_zur.strftime('%A %d/%m/%Y %H:%M')} (Europe/Zurich)\n\n"
+            f"**When (Zurich):** {dt_zur.strftime('%A %d/%m/%Y %H:%M')} (Europe/Zurich)\n"
+            f"**Your local time:** <t:{ts}:F> (<t:{ts}:R>)\n\n"
+            f"{coord_line}"
             f"{ev['desc'] or '*No description*'}"
         ),
         color=0xE74C3C if b["tipo"] == "base" else 0xE67E22,
@@ -184,11 +272,164 @@ class RSVPView(discord.ui.View):
 
 
 # ------------------------------------------------------------------
+# GRAPHICAL INTERFACE: map -> base -> event
+# ------------------------------------------------------------------
+def builder_embed(zone, b):
+    e = discord.Embed(title="\u2694\uFE0F New battle event", color=0x3498DB)
+    if not zone:
+        e.description = "**Step 1** \u2014 choose a map from the menu below."
+    elif not b:
+        e.description = f"\U0001F5FA\uFE0F Map: **{zone}**\n\n**Step 2** \u2014 choose a base or fort."
+    else:
+        kind = "\U0001F3F0 Base" if b["tipo"] == "base" else "\U0001F3D5\uFE0F Fort"
+        coord = f"`{b['coordinate']}`" if b.get("coordinate") else "*unknown*"
+        e.description = (
+            f"\U0001F5FA\uFE0F Map: **{zone}**\n"
+            f"{kind}: **{base_display(b)}**\n"
+            f"### \U0001F4CD Map square: {coord}\n"
+            f"\U0001F550 Capture times (Zurich): {fmt_times(b)}\n\n"
+            "**Step 3** \u2014 press **Create event** (next capture time), "
+            "or **Custom date / notes** to choose the day and add a description."
+        )
+    return e
+
+
+class ZoneSelect(discord.ui.Select):
+    """Map (zone) dropdown. Used both in the public panel (persistent) and in the builder."""
+    def __init__(self, selected=None, custom_id=None):
+        options = [
+            discord.SelectOption(
+                label=z[:100], value=z[:100],
+                description=f"{len(bases_in_zone(z))} bases/forts",
+                emoji="\U0001F5FA\uFE0F", default=(z == selected),
+            )
+            for z in zone_list()[:25]
+        ]
+        kwargs = {"custom_id": custom_id} if custom_id else {}
+        super().__init__(placeholder="\U0001F5FA\uFE0F Choose a map\u2026", min_values=1, max_values=1, options=options, **kwargs)
+
+
+class BuilderZoneSelect(ZoneSelect):
+    async def callback(self, interaction: discord.Interaction):
+        v = self.view
+        v.zone, v.base = self.values[0], None
+        v.rebuild()
+        await interaction.response.edit_message(embed=builder_embed(v.zone, v.base), view=v)
+
+
+class BaseSelect(discord.ui.Select):
+    def __init__(self, zone, selected=None):
+        options = []
+        for b in bases_in_zone(zone)[:25]:
+            icon = "\U0001F3F0" if b["tipo"] == "base" else "\U0001F3D5\uFE0F"
+            info = " \u2022 ".join(x for x in [b.get("coordinate", ""), ", ".join(valid_times(b))] if x)
+            options.append(discord.SelectOption(
+                label=(b.get("nome_en") or b["nome"])[:100], value=b["nome"][:100],
+                description=info[:100] or None, emoji=icon,
+                default=(selected is not None and selected["nome"] == b["nome"]),
+            ))
+        super().__init__(placeholder="\U0001F3F0 Choose a base / fort\u2026", min_values=1, max_values=1, options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        v = self.view
+        v.base = find_base(self.values[0])
+        v.rebuild()
+        await interaction.response.edit_message(embed=builder_embed(v.zone, v.base), view=v)
+
+
+class CreateButton(discord.ui.Button):
+    def __init__(self, enabled):
+        super().__init__(label="Create event", style=discord.ButtonStyle.success, emoji="\u2705", disabled=not enabled)
+
+    async def callback(self, interaction: discord.Interaction):
+        v = self.view
+        dt, err = resolve_datetime(v.base, None, None)
+        if err:
+            return await interaction.response.send_message(err, ephemeral=True)
+        await v.publish(interaction, dt, "")
+
+
+class CustomButton(discord.ui.Button):
+    def __init__(self, enabled):
+        super().__init__(label="Custom date / notes", style=discord.ButtonStyle.primary, emoji="\U0001F5D3\uFE0F", disabled=not enabled)
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(CustomEventModal(self.view))
+
+
+class CustomEventModal(discord.ui.Modal, title="Custom date / notes"):
+    date = discord.ui.TextInput(
+        label="Date (dd/mm/yyyy or dd/mm/yyyy hh:mm)", required=False, max_length=16,
+        placeholder="Empty = next capture. Zurich time.",
+    )
+    time = discord.ui.TextInput(
+        label="Time (hh:mm)", required=False, max_length=5,
+        placeholder="Empty = time from the base schedule",
+    )
+    description = discord.ui.TextInput(
+        label="Description", style=discord.TextStyle.paragraph, required=False, max_length=500,
+        placeholder="Battle details, meeting point, loadout...",
+    )
+
+    def __init__(self, builder):
+        super().__init__()
+        self.builder = builder
+        times = valid_times(builder.base) if builder.base else []
+        if times:
+            self.time.placeholder = f"Base schedule: {', '.join(times)}"[:100]
+
+    async def on_submit(self, interaction: discord.Interaction):
+        dt, err = resolve_datetime(self.builder.base, self.date.value, self.time.value)
+        if err:
+            return await interaction.response.send_message(err, ephemeral=True)
+        await self.builder.publish(interaction, dt, self.description.value)
+
+
+class BuilderView(discord.ui.View):
+    """Private (ephemeral) wizard: map -> base -> create."""
+    def __init__(self, zone=None, base=None):
+        super().__init__(timeout=900)
+        self.zone = zone
+        self.base = base
+        self.rebuild()
+
+    def rebuild(self):
+        self.clear_items()
+        self.add_item(BuilderZoneSelect(selected=self.zone))
+        if self.zone:
+            self.add_item(BaseSelect(self.zone, self.base))
+        self.add_item(CreateButton(self.base is not None))
+        self.add_item(CustomButton(self.base is not None))
+
+    async def publish(self, interaction: discord.Interaction, dt_zur, desc):
+        b = self.base
+        ev = new_event(b, dt_zur, desc, interaction.user)
+        await interaction.response.edit_message(content=f"\u2705 Event created for **{base_display(b)}**.", embed=None, view=None)
+        await interaction.followup.send(embed=event_embed(ev, b), view=RSVPView(ev["id"]))
+        self.stop()
+
+
+class PanelZoneSelect(ZoneSelect):
+    async def callback(self, interaction: discord.Interaction):
+        zone = self.values[0]
+        v = BuilderView(zone=zone)
+        await interaction.response.send_message(embed=builder_embed(zone, None), view=v, ephemeral=True)
+
+
+class PanelView(discord.ui.View):
+    """Public panel posted with /panel: anyone picks a map and gets the private wizard."""
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(PanelZoneSelect(custom_id="panel:zone"))
+
+
+# ------------------------------------------------------------------
 # BOT
 # ------------------------------------------------------------------
 class AllianceBot(commands.Bot):
     async def setup_hook(self):
         # runs once (unlike on_ready, which can fire on every reconnect)
+        self.add_view(PanelView())
         now = datetime.now(timezone.utc)
         for e in events:
             if datetime.fromisoformat(e["utc_iso"]) > now:
@@ -231,8 +472,7 @@ async def base_autocomplete(interaction: discord.Interaction, current: str):
         ]).lower()
         if q in hay:
             label = b.get("nome_en") or b["nome"]
-            zone = b.get("localita_en") or b.get("localita", "")
-            out.append(app_commands.Choice(name=f"{label} \u2014 {zone}"[:100], value=b["nome"][:100]))
+            out.append(app_commands.Choice(name=f"{label} \u2014 {zone_of(b)}"[:100], value=b["nome"][:100]))
     return out[:25]
 
 
@@ -248,20 +488,39 @@ async def time_autocomplete(interaction: discord.Interaction, current: str):
 # ------------------------------------------------------------------
 # SLASH COMMANDS
 # ------------------------------------------------------------------
+@bot.tree.command(name="panel", description="(Admin) Post the battle event panel (map menu) in this channel.")
+@app_commands.checks.has_permissions(manage_guild=True)
+async def panel_cmd(interaction: discord.Interaction):
+    lines = [f"\U0001F5FA\uFE0F **{z}** \u2014 {len(bases_in_zone(z))} bases/forts" for z in zone_list()]
+    embed = discord.Embed(
+        title=f"\u2694\uFE0F Battle events \u2014 {ALLIANCE}",
+        description="Pick a map below to create a battle event. Then choose the base and press **Create event**.\n\n" + "\n".join(lines),
+        color=0xE74C3C,
+    )
+    embed.set_footer(text="Capture times in Europe/Zurich (CET/CEST)")
+    await interaction.response.send_message(embed=embed, view=PanelView())
+
+
+@bot.tree.command(name="battle", description="Create a battle event with menus: choose the map, then the base.")
+async def battle_cmd(interaction: discord.Interaction):
+    v = BuilderView()
+    await interaction.response.send_message(embed=builder_embed(None, None), view=v, ephemeral=True)
+
+
 @bot.tree.command(name="bases", description="List all selectable bases by zone, with capture times (Zurich).")
 @app_commands.describe(location="Filter by zone (optional)")
 async def bases_cmd(interaction: discord.Interaction, location: str = None):
-    locs = sorted({b.get("localita_en", b["localita"]) for b in bases})
+    locs = sorted({zone_of(b) for b in bases})
     if location:
         locs = [l for l in locs if location.lower() in l.lower()]
         if not locs:
-            all_locs = ", ".join(sorted({b.get("localita_en", b["localita"]) for b in bases}))
+            all_locs = ", ".join(sorted({zone_of(b) for b in bases}))
             return await interaction.response.send_message(f"\u274C No zone found for '{location}'. Available zones: {all_locs}", ephemeral=True)
     lines = []
     for loc in locs:
         lines.append(f"**\U0001F4CD {loc}**")
         for b in bases:
-            if b.get("localita_en", b["localita"]) == loc:
+            if zone_of(b) == loc:
                 icon = "\U0001F3F0" if b["tipo"] == "base" else "\U0001F3D5\uFE0F"
                 coord = f" \U0001F4CD`{b['coordinate']}`" if b.get("coordinate") else ""
                 lines.append(f"{icon} `{base_display(b)}`{coord} \u2014 {fmt_times(b)}")
@@ -286,13 +545,13 @@ async def base_cmd(interaction: discord.Interaction, name: str):
     embed = discord.Embed(title=f"{kind} \u2014 {base_display(b)}", color=0x3498DB)
     embed.add_field(name="Zone", value=f"{b.get('localita_en', b['localita'])} ({b['localita']})", inline=False)
     if b.get("coordinate"):
-        embed.add_field(name="Coordinates", value=f"`{b['coordinate']}`", inline=True)
+        embed.add_field(name="\U0001F4CD Map square", value=f"`{b['coordinate']}`", inline=True)
     embed.add_field(name="Capture times (Zurich)", value=fmt_times(b), inline=False)
-    embed.set_footer(text="Create an event for this base with /event")
+    embed.set_footer(text="Create an event for this base with /battle or /event")
     await interaction.response.send_message(embed=embed)
 
 
-@bot.tree.command(name="event", description="Create a battle event. The time comes from the base's capture schedule.")
+@bot.tree.command(name="event", description="Quick event creation. The time comes from the base's capture schedule.")
 @app_commands.describe(
     base="Base for the event (autocomplete: type the base or zone name)",
     date="Optional: dd/mm/yyyy (time from the base schedule) or dd/mm/yyyy hh:mm. Empty = next capture",
@@ -304,63 +563,10 @@ async def event_cmd(interaction: discord.Interaction, base: str, date: str = Non
     b = find_base(base)
     if not b:
         return await interaction.response.send_message("\u274C Invalid base. Use `/event` and pick one from the autocomplete.", ephemeral=True)
-
-    now = datetime.now(ZURICH)
-    times = valid_times(b)
-
-    if time:
-        mt = TIME_RE.match(time)
-        if not mt or int(mt.group(1)) >= 24 or int(mt.group(2)) >= 60:
-            return await interaction.response.send_message("\u274C Invalid time. Use `hh:mm`, e.g. `18:00`.", ephemeral=True)
-        time = f"{int(mt.group(1)):02d}:{mt.group(2)}"
-
-    dt_zur = None
-    if date:
-        m_full = DATE_RE.match(date)
-        m_day = DATE_ONLY_RE.match(date)
-        if m_full:
-            # full date + time typed by hand: overrides the schedule
-            d, mo, y, hh, mm = map(int, m_full.groups())
-            dt_zur, err = make_zurich_dt(y, mo, d, hh, mm)
-            if err:
-                return await interaction.response.send_message(err, ephemeral=True)
-        elif m_day:
-            # date only: time comes from the base schedule (or from the `time` option)
-            d, mo, y = map(int, m_day.groups())
-            day_times = [time] if time else times
-            if not day_times:
-                return await interaction.response.send_message("\u274C This base has no capture time yet. Add one with `/settimes` or type the full date and time.", ephemeral=True)
-            cands, err = [], None
-            for t in day_times:
-                hh, mm = map(int, t.split(":"))
-                dtc, err = make_zurich_dt(y, mo, d, hh, mm)
-                if dtc:
-                    cands.append(dtc)
-            if not cands:
-                return await interaction.response.send_message(err, ephemeral=True)
-            future = [c for c in sorted(cands) if c > now]
-            dt_zur = future[0] if future else sorted(cands)[0]
-        else:
-            return await interaction.response.send_message("\u274C Invalid date. Use `dd/mm/yyyy` (time taken from the base schedule) or `dd/mm/yyyy hh:mm`. Time is in **Zurich** timezone.", ephemeral=True)
-    else:
-        # no date at all: next capture of this base
-        dt_zur = next_capture(b, time)
-        if not dt_zur:
-            return await interaction.response.send_message("\u274C This base has no capture time yet. Add one with `/settimes` or type the full date and time.", ephemeral=True)
-
-    if dt_zur < now:
-        return await interaction.response.send_message("\u274C The event is in the past!", ephemeral=True)
-    ev = {
-        "id": next_event_id(),
-        "base": b["nome"],
-        "utc_iso": dt_zur.astimezone(timezone.utc).isoformat(),
-        "desc": description or "",
-        "author_id": interaction.user.id,
-        "author_name": interaction.user.display_name,
-        "attending": [], "maybe": [], "absent": [],
-    }
-    events.append(ev)
-    save_json(EVENTS_FILE, events)
+    dt_zur, err = resolve_datetime(b, date, time)
+    if err:
+        return await interaction.response.send_message(err, ephemeral=True)
+    ev = new_event(b, dt_zur, description, interaction.user)
     await interaction.response.send_message(embed=event_embed(ev, b), view=RSVPView(ev["id"]))
 
 
@@ -369,12 +575,13 @@ async def events_cmd(interaction: discord.Interaction):
     now = datetime.now(timezone.utc)
     upcoming = sorted([e for e in events if datetime.fromisoformat(e["utc_iso"]) > now], key=lambda e: e["utc_iso"])
     if not upcoming:
-        return await interaction.response.send_message("\U0001F4ED No upcoming events. Create one with `/event`!", ephemeral=True)
+        return await interaction.response.send_message("\U0001F4ED No upcoming events. Create one with `/battle`!", ephemeral=True)
     lines = []
     for e in upcoming[:15]:
         b = find_base(e["base"])
         dt_zur = datetime.fromisoformat(e["utc_iso"]).astimezone(ZURICH)
-        lines.append(f"\u2694\uFE0F **{base_display(b) if b else e['base']}** \u2014 {dt_zur.strftime('%d/%m %H:%M')} (Zurich) \u2022 \u2705 {len(e['attending'])} attending \u2022 ID `{e['id']}`")
+        coord = f" \U0001F4CD`{b['coordinate']}`" if b and b.get("coordinate") else ""
+        lines.append(f"\u2694\uFE0F **{base_display(b) if b else e['base']}**{coord} \u2014 {dt_zur.strftime('%d/%m %H:%M')} (Zurich) \u2022 \u2705 {len(e['attending'])} attending \u2022 ID `{e['id']}`")
     embed = discord.Embed(title=f"\U0001F4C5 Events \u2014 {ALLIANCE}", description="\n".join(lines), color=0x9B59B6)
     await interaction.response.send_message(embed=embed)
 
