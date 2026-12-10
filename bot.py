@@ -2,7 +2,7 @@
 CZEBURASKA Alliance Bot - Stay Out
 Base management, capture schedules (Zurich timezone) and battle events with RSVP.
 
-Requirements: Python 3.9+, discord.py >= 2.0
+Requirements: Python 3.9+, discord.py >= 2.0, tzdata (needed on hosts without system timezones)
 Install: pip install -r requirements.txt
 Run: set DISCORD_TOKEN environment variable, then: python bot.py
 """
@@ -21,13 +21,13 @@ from discord.ext import commands
 # CONFIG
 # ------------------------------------------------------------------
 TOKEN = os.environ.get("DISCORD_TOKEN", "PUT_YOUR_TOKEN_HERE")
-ZURICH = ZoneInfo("Europe/Zurich")   # required timezone (CET/CEST handled automatically)
+ZURICH = ZoneInfo("Europe/Zurich")   # CET/CEST handled automatically
 BASES_FILE = "bases.json"
 EVENTS_FILE = "events.json"
 ALLIANCE = "CZEBURASKA"
 
-intents = discord.Intents.default()
-bot = commands.Bot(command_prefix="!", intents=intents)
+DATE_RE = re.compile(r"^\s*(\d{1,2})[/.](\d{1,2})[/.](\d{4})\s+(\d{1,2}):(\d{2})\s*$")
+
 
 # ------------------------------------------------------------------
 # DATA HELPERS
@@ -38,18 +38,27 @@ def load_json(path, default):
             return json.load(f)
     return default
 
+
 def save_json(path, data):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
+
 bases = load_json(BASES_FILE, [])
-events = load_json(EVENTS_FILE, [])  # each event: {id, base, utc_iso, desc, author_id, attending:[], maybe:[], absent:[]}
+# each event: {id, base, utc_iso, desc, author_id, author_name, attending:[], maybe:[], absent:[]}
+events = load_json(EVENTS_FILE, [])
+
+
+def next_event_id():
+    return max((e["id"] for e in events), default=0) + 1
+
 
 def base_display(b):
     """English name with Russian original in parentheses."""
     if b.get("nome_en") and b["nome_en"] != b["nome"]:
         return f"{b['nome_en']} ({b['nome']})"
     return b["nome"]
+
 
 def find_base(query):
     q = query.strip().lower()
@@ -59,11 +68,13 @@ def find_base(query):
     matches = [b for b in bases if q in b["nome"].lower() or q in b.get("nome_en", "").lower()]
     return matches[0] if len(matches) == 1 else None
 
+
 def fmt_times(b):
     times = b.get("orari_zurigo") or []
     if not times:
         return "*No schedule set yet - an admin can add one with `/settimes`*"
     return " | ".join(f"`{t}`" for t in times)
+
 
 def event_embed(ev, b):
     dt_utc = datetime.fromisoformat(ev["utc_iso"])
@@ -83,28 +94,36 @@ def event_embed(ev, b):
     e.add_field(name=f"\u2705 Attending ({len(ev['attending'])})", value="\n".join(f"<@{i}>" for i in ev["attending"]) or "\u2014", inline=False)
     e.add_field(name=f"\u2753 Maybe ({len(ev['maybe'])})", value="\n".join(f"<@{i}>" for i in ev["maybe"]) or "\u2014", inline=False)
     e.add_field(name=f"\u274C Can't make it ({len(ev['absent'])})", value="\n".join(f"<@{i}>" for i in ev["absent"]) or "\u2014", inline=False)
-    e.set_footer(text=f"Created by <@{ev['author_id']}> | Event ID {ev['id']}")
+    # mentions are not rendered in footers, so use the stored display name
+    e.set_footer(text=f"Created by {ev.get('author_name', 'unknown')} | Event ID {ev['id']}")
     return e
 
+
 # ------------------------------------------------------------------
-# RSVP BUTTONS (persistent view)
+# RSVP BUTTONS (persistent view, unique custom_id per event)
 # ------------------------------------------------------------------
 class RSVPView(discord.ui.View):
     def __init__(self, event_id: int):
         super().__init__(timeout=None)
         self.event_id = event_id
+        # make every custom_id unique per event, so old events keep working after a restart
+        for child in self.children:
+            status = child.custom_id.split("_", 1)[1]   # attending / maybe / absent
+            child.custom_id = f"rsvp:{event_id}:{status}"
 
     async def _handle(self, interaction: discord.Interaction, status: str):
         ev = next((e for e in events if e["id"] == self.event_id), None)
         if not ev:
-            return await interaction.response.send_message("\u274C Event not found.", ephemeral=True)
+            return await interaction.response.send_message("\u274C Event not found (maybe cancelled).", ephemeral=True)
+        b = find_base(ev["base"])
+        if not b:
+            return await interaction.response.send_message("\u274C The base of this event no longer exists.", ephemeral=True)
         uid = interaction.user.id
         for key in ("attending", "maybe", "absent"):
             if uid in ev[key]:
                 ev[key].remove(uid)
         ev[status].append(uid)
         save_json(EVENTS_FILE, events)
-        b = find_base(ev["base"])
         await interaction.response.edit_message(embed=event_embed(ev, b), view=self)
 
     @discord.ui.button(label="Attending", style=discord.ButtonStyle.success, emoji="\u2705", custom_id="rsvp_attending")
@@ -118,6 +137,55 @@ class RSVPView(discord.ui.View):
     @discord.ui.button(label="Can't make it", style=discord.ButtonStyle.danger, emoji="\u274C", custom_id="rsvp_absent")
     async def absent(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self._handle(interaction, "absent")
+
+
+# ------------------------------------------------------------------
+# BOT
+# ------------------------------------------------------------------
+class AllianceBot(commands.Bot):
+    async def setup_hook(self):
+        # runs once (unlike on_ready, which can fire on every reconnect)
+        now = datetime.now(timezone.utc)
+        for e in events:
+            if datetime.fromisoformat(e["utc_iso"]) > now:
+                self.add_view(RSVPView(e["id"]))
+        try:
+            synced = await self.tree.sync()
+            print(f"\u2705 {len(synced)} commands synced")
+        except Exception as ex:
+            print(f"Command sync error: {ex}")
+
+    async def on_ready(self):
+        print(f"\u2705 Bot online as {self.user}")
+
+
+intents = discord.Intents.default()
+bot = AllianceBot(command_prefix="!", intents=intents)
+
+
+@bot.tree.error
+async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
+    if isinstance(error, app_commands.MissingPermissions):
+        msg = "\u274C You need the **Manage Server** permission to use this command."
+    else:
+        print(f"Command error: {error!r}")
+        msg = "\u274C Something went wrong. Please try again."
+    if interaction.response.is_done():
+        await interaction.followup.send(msg, ephemeral=True)
+    else:
+        await interaction.response.send_message(msg, ephemeral=True)
+
+
+async def base_autocomplete(interaction: discord.Interaction, current: str):
+    q = current.lower() if current else ""
+    out = []
+    for b in bases:
+        hay = f"{b.get('nome_en', '')} {b['nome']}".lower()
+        if q in hay:
+            label = b.get("nome_en") or b["nome"]
+            out.append(app_commands.Choice(name=label[:100], value=b["nome"][:100]))
+    return out[:25]
+
 
 # ------------------------------------------------------------------
 # SLASH COMMANDS
@@ -140,12 +208,17 @@ async def bases_cmd(interaction: discord.Interaction, location: str = None):
                 coord = f" \U0001F4CD`{b['coordinate']}`" if b.get("coordinate") else ""
                 lines.append(f"{icon} `{base_display(b)}`{coord} \u2014 {fmt_times(b)}")
         lines.append("")
-    embed = discord.Embed(title=f"\U0001F5FA\uFE0F Selectable Bases \u2014 {ALLIANCE}", description="\n".join(lines), color=0x2ECC71)
+    text = "\n".join(lines)
+    if len(text) > 4000:  # embed description limit is 4096
+        text = text[:4000].rsplit("\n", 1)[0] + "\n*... list truncated, filter by zone with the `location` option.*"
+    embed = discord.Embed(title=f"\U0001F5FA\uFE0F Selectable Bases \u2014 {ALLIANCE}", description=text, color=0x2ECC71)
     embed.set_footer(text="All times in Europe/Zurich (CET/CEST). \U0001F3F0 = Base, \U0001F3D5\uFE0F = Fort")
     await interaction.response.send_message(embed=embed)
 
+
 @bot.tree.command(name="base", description="Details for a specific base, including its capture times (Zurich).")
 @app_commands.describe(name="Base name (English or Russian)")
+@app_commands.autocomplete(name=base_autocomplete)
 async def base_cmd(interaction: discord.Interaction, name: str):
     b = find_base(name)
     if not b:
@@ -160,15 +233,6 @@ async def base_cmd(interaction: discord.Interaction, name: str):
     embed.set_footer(text="Create an event for this base with /event")
     await interaction.response.send_message(embed=embed)
 
-async def base_autocomplete(ctx: app_commands.AutocompleteContext):
-    q = ctx.input_text.lower() if ctx.input_text else ""
-    out = []
-    for b in bases:
-        hay = f"{b.get('nome_en','')} {b['nome']}".lower()
-        if q in hay:
-            label = b.get("nome_en") or b["nome"]
-            out.append(app_commands.Choice(name=label[:100], value=b["nome"]))
-    return out[:25]
 
 @bot.tree.command(name="event", description="Create a battle event for a base; members can RSVP with buttons.")
 @app_commands.describe(
@@ -181,7 +245,7 @@ async def event_cmd(interaction: discord.Interaction, base: str, date: str, desc
     b = find_base(base)
     if not b:
         return await interaction.response.send_message("\u274C Invalid base. Use `/event` and pick one from the autocomplete.", ephemeral=True)
-    m = re.match(r"^\s*(\d{1,2})[/.](\d{1,2})[/.](\d{4})\s+(\d{1,2}):(\d{2})\s*$", date)
+    m = DATE_RE.match(date)
     if not m:
         return await interaction.response.send_message("\u274C Invalid date format. Use: `dd/mm/yyyy hh:mm` (e.g: `25/12/2026 20:30`) \u2014 time is in **Zurich** timezone.", ephemeral=True)
     d, mo, y, hh, mm = map(int, m.groups())
@@ -189,19 +253,25 @@ async def event_cmd(interaction: discord.Interaction, base: str, date: str, desc
         dt_zur = datetime(y, mo, d, hh, mm, tzinfo=ZURICH)
     except ValueError:
         return await interaction.response.send_message("\u274C That date/time does not exist. Please check your input.", ephemeral=True)
+    # reject wall-clock times skipped by the daylight-saving change
+    roundtrip = dt_zur.astimezone(timezone.utc).astimezone(ZURICH)
+    if roundtrip.replace(tzinfo=None) != dt_zur.replace(tzinfo=None):
+        return await interaction.response.send_message("\u274C That local time does not exist in Zurich (daylight-saving change). Pick another time.", ephemeral=True)
     if dt_zur < datetime.now(ZURICH):
         return await interaction.response.send_message("\u274C The event is in the past!", ephemeral=True)
     ev = {
-        "id": int(dt_zur.timestamp()),
+        "id": next_event_id(),
         "base": b["nome"],
         "utc_iso": dt_zur.astimezone(timezone.utc).isoformat(),
         "desc": description or "",
         "author_id": interaction.user.id,
+        "author_name": interaction.user.display_name,
         "attending": [], "maybe": [], "absent": [],
     }
     events.append(ev)
     save_json(EVENTS_FILE, events)
     await interaction.response.send_message(embed=event_embed(ev, b), view=RSVPView(ev["id"]))
+
 
 @bot.tree.command(name="events", description="Show upcoming alliance battle events.")
 async def events_cmd(interaction: discord.Interaction):
@@ -213,12 +283,13 @@ async def events_cmd(interaction: discord.Interaction):
     for e in upcoming[:15]:
         b = find_base(e["base"])
         dt_zur = datetime.fromisoformat(e["utc_iso"]).astimezone(ZURICH)
-        lines.append(f"\u2694\uFE0F **{base_display(b) if b else e['base']}** \u2014 {dt_zur.strftime('%d/%m %H:%M')} (Zurich) \u2022 \u2705 {len(e['attending'])} attending")
+        lines.append(f"\u2694\uFE0F **{base_display(b) if b else e['base']}** \u2014 {dt_zur.strftime('%d/%m %H:%M')} (Zurich) \u2022 \u2705 {len(e['attending'])} attending \u2022 ID `{e['id']}`")
     embed = discord.Embed(title=f"\U0001F4C5 Events \u2014 {ALLIANCE}", description="\n".join(lines), color=0x9B59B6)
     await interaction.response.send_message(embed=embed)
 
+
 @bot.tree.command(name="cancel", description="(Admin) Cancel an existing event.")
-@app_commands.describe(event_id="Event ID (shown in the embed footer)")
+@app_commands.describe(event_id="Event ID (shown in the embed footer or in /events)")
 @app_commands.checks.has_permissions(manage_guild=True)
 async def cancel_cmd(interaction: discord.Interaction, event_id: int):
     global events
@@ -229,33 +300,31 @@ async def cancel_cmd(interaction: discord.Interaction, event_id: int):
     save_json(EVENTS_FILE, events)
     await interaction.response.send_message(f"\U0001F5D1\uFE0F Event {event_id} cancelled.")
 
+
 @bot.tree.command(name="settimes", description="(Admin) Set the capture times of a base (Zurich timezone).")
+@app_commands.describe(base="Base (autocomplete)", times="Times separated by commas, e.g. 08:00, 12:00, 18:00")
+@app_commands.autocomplete(base=base_autocomplete)
 @app_commands.checks.has_permissions(manage_guild=True)
 async def settimes_cmd(interaction: discord.Interaction, base: str, times: str):
     b = find_base(base)
     if not b:
         return await interaction.response.send_message("\u274C Base not found.", ephemeral=True)
-    parsed = [t.strip() for t in re.split(r"[,;]\s*", times) if re.match(r"^\d{1,2}:\d{2}$", t.strip())]
+    parsed = []
+    for t in re.split(r"[,;]\s*", times):
+        t = t.strip()
+        mt = re.match(r"^(\d{1,2}):(\d{2})$", t)
+        if mt and int(mt.group(1)) < 24 and int(mt.group(2)) < 60:
+            parsed.append(f"{int(mt.group(1)):02d}:{mt.group(2)}")
     if not parsed:
         return await interaction.response.send_message("\u274C Invalid times format. Example: `08:00, 12:00, 18:00, 22:00`", ephemeral=True)
-    b["orari_zurigo"] = sorted(parsed)
+    b["orari_zurigo"] = sorted(set(parsed))
     save_json(BASES_FILE, bases)
     await interaction.response.send_message(f"\u2705 Capture times for **{base_display(b)}** updated (Zurich): " + ", ".join(f"`{t}`" for t in b["orari_zurigo"]))
+
 
 # ------------------------------------------------------------------
 # STARTUP
 # ------------------------------------------------------------------
-@bot.event
-async def on_ready():
-    # re-register persistent views for existing events (buttons keep working after restart)
-    for e in events:
-        bot.add_view(RSVPView(e["id"]))
-    try:
-        synced = await bot.tree.sync()
-        print(f"\u2705 Bot online as {bot.user} \u2014 {len(synced)} commands synced")
-    except Exception as ex:
-        print(f"Command sync error: {ex}")
-
 if __name__ == "__main__":
     if TOKEN == "PUT_YOUR_TOKEN_HERE":
         print("\u26A0\uFE0F Set the token: DISCORD_TOKEN environment variable or edit TOKEN in bot.py")
